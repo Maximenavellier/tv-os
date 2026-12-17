@@ -4,51 +4,82 @@ set "ROOT=%~dp0"
 set "SERVER_DIR=%ROOT%server"
 set "CLIENT_DIR=%ROOT%client"
 
-:: 0. Auto-bootstrap si le projet vient d'etre clone via Git sur un nouveau PC
+:: Ajoute les chemins standard Node.js au PATH
+set "PATH=%ProgramFiles%\nodejs;%ProgramFiles(x86)%\nodejs;%LOCALAPPDATA%\Programs\nodejs;%APPDATA%\npm;%PATH%"
+
+:: Verifie si Node.js et npm sont disponibles, sinon installation auto via winget
+where node >nul 2>&1
+if errorlevel 1 goto :install_node
+where npm.cmd >nul 2>&1
+if errorlevel 1 goto :install_node
+goto :bootstrap
+
+:install_node
+echo [TV OS] Node.js manquant. Tentative d'installation automatique via winget...
+where winget >nul 2>&1
+if errorlevel 1 goto :node_missing
+winget install --id OpenJS.NodeJS.LTS -e --accept-package-agreements --accept-source-agreements
+set "PATH=%ProgramFiles%\nodejs;%ProgramFiles(x86)%\nodejs;%LOCALAPPDATA%\Programs\nodejs;%APPDATA%\npm;%PATH%"
+where node >nul 2>&1
+if errorlevel 1 goto :node_missing
+where npm.cmd >nul 2>&1
+if errorlevel 1 goto :node_missing
+goto :bootstrap
+
+:node_missing
+echo.
+echo [ERREUR] Node.js / npm introuvable sur ce PC.
+echo Installe Node.js LTS depuis https://nodejs.org puis relance start-tv-os.bat.
+echo.
+pause
+exit /b 1
+
+:bootstrap
 if not exist "%SERVER_DIR%\node_modules" (
   echo [TV OS] Installation des dependances serveur...
   cd /d "%SERVER_DIR%"
-  call npm install
+  call npm.cmd install
+  if errorlevel 1 (
+    echo [ERREUR] Echec npm install dans server.
+    pause
+    exit /b 1
+  )
 )
+
 if not exist "%CLIENT_DIR%\dist\index.html" (
   echo [TV OS] Compilation du client TV OS...
   cd /d "%CLIENT_DIR%"
-  if not exist "%CLIENT_DIR%\node_modules" call npm install
-  call npm run build
+  if not exist "%CLIENT_DIR%\node_modules" (
+    call npm.cmd install
+    if errorlevel 1 (
+      echo [ERREUR] Echec npm install dans client.
+      pause
+      exit /b 1
+    )
+  )
+  call npm.cmd run build
+  if errorlevel 1 (
+    echo [ERREUR] Echec npm run build dans client.
+    pause
+    exit /b 1
+  )
 )
 
+cd /d "%ROOT%"
+
 :: 1. Demarre le serveur TV OS Node si le port 4321 ne repond pas encore
-powershell -NoProfile -Command "try { Invoke-WebRequest -UseBasicParsing http://localhost:4321/api/health -TimeoutSec 1 | Out-Null; exit 0 } catch { exit 1 }"
+powershell -NoProfile -Command "try { Invoke-WebRequest -UseBasicParsing http://127.0.0.1:4321/api/health -TimeoutSec 1 | Out-Null; exit 0 } catch { exit 1 }"
 if errorlevel 1 (
   start "TV OS Server" /min cmd /c "cd /d "%SERVER_DIR%" && node index.mjs"
 )
 
 :: 2. Attend que le serveur soit pret (max 15s)
-powershell -NoProfile -Command "for ($i=0; $i -lt 30; $i++) { try { Invoke-WebRequest -UseBasicParsing http://localhost:4321/api/health -TimeoutSec 1 | Out-Null; exit 0 } catch { Start-Sleep -Milliseconds 500 } }; exit 1"
-
-:: 3. Recupere la position exacte de l'ecran TV cible et ouvre Brave/Edge en plein ecran dedie sans barre Windows ni onglets
-powershell -NoProfile -Command "
-$d = Invoke-RestMethod http://localhost:4321/api/displays
-$tv = $d.screens | Where-Object { $_.index -eq $d.selectedIndex } | Select-Object -First 1
-if (-not $tv) { $tv = $d.screens[0] }
-$candidates = @(
-  'C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe',
-  'C:\Program Files (x86)\BraveSoftware\Brave-Browser\Application\brave.exe',
-  \"$env:LOCALAPPDATA\BraveSoftware\Brave-Browser\Application\brave.exe\",
-  'C:\Program Files\Microsoft\Edge\Application\msedge.exe',
-  'C:\Program Files\Google\Chrome\Application\chrome.exe'
+powershell -NoProfile -Command "for ($i=0; $i -lt 30; $i++) { try { Invoke-WebRequest -UseBasicParsing http://127.0.0.1:4321/api/health -TimeoutSec 1 | Out-Null; exit 0 } catch { Start-Sleep -Milliseconds 500 } }; exit 1"
+if errorlevel 1 (
+  echo [ERREUR] Le serveur TV OS n'a pas repondu sur le port 4321.
+  pause
+  exit /b 1
 )
-$browser = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-if ($browser) {
-  $profileDir = Join-Path '%SERVER_DIR%' 'data\tv-browser-profile'
-  Start-Process -FilePath $browser -ArgumentList @(
-    '--app=http://localhost:4321',
-    \"--user-data-dir=$profileDir\",
-    \"--window-position=$($tv.x),$($tv.y)\",
-    \"--window-size=$($tv.w),$($tv.h)\",
-    '--start-fullscreen'
-  )
-} else {
-  Start-Process 'http://localhost:4321'
-}
-"
+
+:: 3. Ouvre TV OS sur l'ecran cible sans barre Windows ni onglets
+powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%launch-tv-os.ps1" -ServerDir "%SERVER_DIR%"
