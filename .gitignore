@@ -1,0 +1,10 @@
+node_modules/
+client/dist/
+server/data/secrets.json
+server/data/state.json
+server/data/tv-browser-profile/
+.env
+.env.*
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "TV OS — YouTube Music Bridge",
+  "version": "1.0.0",
+  "description": "Synchronise le bouton Like (J'aime) en temps réel entre YouTube Music et TV OS.",
+  "permissions": ["tabs", "alarms"],
+  "host_permissions": [
+    "http://localhost:4321/*",
+    "https://music.youtube.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://music.youtube.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
