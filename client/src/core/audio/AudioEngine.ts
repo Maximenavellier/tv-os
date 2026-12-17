@@ -6,7 +6,6 @@ export class AudioEngine {
   private analyser: AnalyserNode | null = null;
   private liveStream: MediaStream | null = null;
   private liveSource: MediaStreamAudioSourceNode | null = null;
-  private liveGainNode: GainNode | null = null;
   private analyserDelay: DelayNode | null = null;
   private silentGain: GainNode | null = null;
   private isLiveMode = false;
@@ -55,9 +54,6 @@ export class AudioEngine {
       this.gainNode = this.ctx.createGain();
       this.gainNode.gain.value = this.audio.muted ? 0 : this.audio.volume;
 
-      this.liveGainNode = this.ctx.createGain();
-      this.liveGainNode.gain.value = this.audio.muted ? 0 : this.audio.volume;
-
       this.mediaSource = this.ctx.createMediaElementSource(this.audio);
       this.mediaSource.connect(this.gainNode);
       this.gainNode.connect(this.ctx.destination);
@@ -83,9 +79,6 @@ export class AudioEngine {
     this.audio.muted = muted;
     if (this.gainNode && this.ctx) {
       this.gainNode.gain.setTargetAtTime(muted ? 0 : clamped, this.ctx.currentTime, 0.015);
-    }
-    if (this.liveGainNode && this.ctx) {
-      this.liveGainNode.gain.setTargetAtTime(muted ? 0 : clamped, this.ctx.currentTime, 0.015);
     }
   }
 
@@ -166,8 +159,7 @@ export class AudioEngine {
         echoCancellation: false,
         noiseSuppression: false,
         autoGainControl: false,
-        suppressLocalAudioPlayback: true,
-      } as MediaTrackConstraints,
+      },
     });
 
     const audioTracks = stream.getAudioTracks();
@@ -184,27 +176,16 @@ export class AudioEngine {
       track.stop();
     });
 
-    const audioSettings = audioTracks[0].getSettings() as MediaTrackSettings & {
-      suppressLocalAudioPlayback?: boolean;
-    };
-
     this.liveStream = stream;
     this.liveSource = this.ctx.createMediaStreamSource(stream);
     if (this.analyserDelay) {
+      // Zero delay for live capture: source already plays directly on system/tab output
+      this.analyserDelay.delayTime.setTargetAtTime(0, this.ctx.currentTime, 0.02);
       this.liveSource.connect(this.analyserDelay);
     } else {
       this.liveSource.connect(this.analyser);
     }
-
-    // If the browser suppressed direct audio in the shared tab, route liveSource to our speakers once:
-    // speakers & analyser read the exact same Web Audio buffer (0ms capture offset + zero double audio).
-    if (audioSettings.suppressLocalAudioPlayback === true && this.liveGainNode) {
-      this.liveSource.connect(this.liveGainNode);
-      this.liveGainNode.connect(this.ctx.destination);
-      this.syncAnalyserLatency();
-    } else if (this.analyserDelay) {
-      this.analyserDelay.delayTime.setTargetAtTime(0, this.ctx.currentTime, 0.02);
-    }
+    // Never route liveSource to ctx.destination to avoid system/WASAPI feedback echo
     this.isLiveMode = true;
 
     audioTracks[0].addEventListener('ended', () => {
@@ -221,13 +202,6 @@ export class AudioEngine {
         // Ignore already disconnected
       }
       this.liveSource = null;
-    }
-    if (this.liveGainNode) {
-      try {
-        this.liveGainNode.disconnect();
-      } catch {
-        // Ignore already disconnected
-      }
     }
     if (this.liveStream) {
       this.liveStream.getTracks().forEach((t) => t.stop());

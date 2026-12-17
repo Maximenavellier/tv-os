@@ -46,7 +46,16 @@ if not exist "%SERVER_DIR%\node_modules" (
   )
 )
 
-if not exist "%CLIENT_DIR%\dist\index.html" (
+set "GIT_REV="
+for /f "delims=" %%i in ('git -C "%ROOT%." rev-parse HEAD 2^>nul') do set "GIT_REV=%%i"
+set "BUILD_REV="
+if exist "%CLIENT_DIR%\dist\.build-rev" set /p BUILD_REV=<"%CLIENT_DIR%\dist\.build-rev"
+
+set "NEED_BUILD=0"
+if not exist "%CLIENT_DIR%\dist\index.html" set "NEED_BUILD=1"
+if defined GIT_REV if /i not "%GIT_REV%"=="%BUILD_REV%" set "NEED_BUILD=1"
+
+if "%NEED_BUILD%"=="1" (
   echo [TV OS] Compilation du client TV OS...
   cd /d "%CLIENT_DIR%"
   if not exist "%CLIENT_DIR%\node_modules" (
@@ -63,6 +72,7 @@ if not exist "%CLIENT_DIR%\dist\index.html" (
     pause
     exit /b 1
   )
+  if defined GIT_REV >"%CLIENT_DIR%\dist\.build-rev" echo %GIT_REV%
 )
 
 cd /d "%ROOT%"
