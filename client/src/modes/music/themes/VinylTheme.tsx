@@ -422,18 +422,20 @@ export function VinylTheme() {
             </div>
           </div>
 
-          <div className="flex items-center justify-between">
-            <button
-              type="button"
-              onClick={toggleShuffle}
-              className="cursor-pointer rounded-full p-2.5 transition hover:bg-white/10"
-              style={{ color: shuffle ? palette.primary : 'rgba(255,255,255,0.6)' }}
-              title="Aléatoire"
-            >
-              <Shuffle className="h-4 w-4" />
-            </button>
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center">
+            <div className="flex items-center justify-start">
+              <button
+                type="button"
+                onClick={toggleShuffle}
+                className="cursor-pointer rounded-full p-2.5 transition hover:bg-white/10"
+                style={{ color: shuffle ? palette.primary : 'rgba(255,255,255,0.6)' }}
+                title="Aléatoire"
+              >
+                <Shuffle className="h-4 w-4" />
+              </button>
+            </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center justify-center gap-3">
               <button
                 type="button"
                 onClick={() => void prevTrack()}
@@ -471,7 +473,7 @@ export function VinylTheme() {
               </button>
             </div>
 
-            <div className="flex items-center gap-1">
+            <div className="flex items-center justify-end gap-1">
               <button
                 type="button"
                 onClick={cycleRepeat}

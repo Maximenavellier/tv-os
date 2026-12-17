@@ -561,8 +561,8 @@ export function RetroVFDTheme() {
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-2">
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4">
+            <div className="flex items-center justify-start gap-2">
               <button
                 type="button"
                 onClick={toggleShuffle}
@@ -609,7 +609,7 @@ export function RetroVFDTheme() {
               </button>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center justify-center gap-3">
               <button
                 type="button"
                 onClick={() => void prevTrack()}
@@ -654,7 +654,7 @@ export function RetroVFDTheme() {
               </button>
             </div>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center justify-end gap-2.5">
               <button
                 type="button"
                 onClick={toggleMute}

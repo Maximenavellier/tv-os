@@ -260,6 +260,8 @@ interface PersistedTvOsData {
   activePreset: DashboardPresetId | 'custom';
   deadlines: DeadlineItem[];
   icsUrl: string;
+  moodleIcsUrl: string;
+  calendarExamsOnly: boolean;
   countdowns: CountdownItem[];
   notes: NoteItem[];
   masterStage: MasterStageStats;
@@ -282,6 +284,8 @@ function sanitizePersistedData(rawObj: unknown, current?: PersistedTvOsData): Pe
     activePreset: 'daily',
     deadlines: DEFAULT_DEADLINES,
     icsUrl: '',
+    moodleIcsUrl: '',
+    calendarExamsOnly: true,
     countdowns: DEFAULT_COUNTDOWNS,
     notes: DEFAULT_NOTES,
     masterStage: DEFAULT_MASTER_STAGE,
@@ -326,6 +330,12 @@ function sanitizePersistedData(rawObj: unknown, current?: PersistedTvOsData): Pe
     activePreset: parsed.activePreset || base.activePreset,
     deadlines: Array.isArray(parsed.deadlines) ? parsed.deadlines : base.deadlines,
     icsUrl: typeof parsed.icsUrl === 'string' ? parsed.icsUrl : base.icsUrl,
+    moodleIcsUrl:
+      typeof parsed.moodleIcsUrl === 'string' ? parsed.moodleIcsUrl : base.moodleIcsUrl,
+    calendarExamsOnly:
+      typeof parsed.calendarExamsOnly === 'boolean'
+        ? parsed.calendarExamsOnly
+        : base.calendarExamsOnly,
     countdowns: Array.isArray(parsed.countdowns) ? parsed.countdowns : base.countdowns,
     notes: Array.isArray(parsed.notes) ? parsed.notes : base.notes,
     masterStage: parsed.masterStage ? { ...base.masterStage, ...parsed.masterStage } : base.masterStage,
@@ -365,6 +375,7 @@ interface TvOsContextValue {
   weather: WeatherData | null;
   telemetry: TelemetryData | null;
   calendarEvents: CalendarEventItem[];
+  moodleEvents: CalendarEventItem[];
   motorsport: MotorsportEvent[];
   displays: DisplayInfo[];
   selectedDisplayIndex: number;
@@ -381,6 +392,8 @@ interface TvOsContextValue {
   addDeadline: (item: Omit<DeadlineItem, 'id'>) => void;
   removeDeadline: (id: string) => void;
   setIcsUrl: (url: string) => void;
+  setMoodleIcsUrl: (url: string) => void;
+  setCalendarExamsOnly: (examsOnly: boolean) => void;
   updateCountdown: (id: string, patch: Partial<CountdownItem>) => void;
   addNote: (text: string) => void;
   toggleNote: (id: string) => void;
@@ -409,6 +422,7 @@ export function TvOsProvider({ children }: { children: ReactNode }) {
   const [weather, setWeather] = useState<WeatherData | null>(null);
   const [telemetry, setTelemetry] = useState<TelemetryData | null>(null);
   const [calendarEvents, setCalendarEvents] = useState<CalendarEventItem[]>([]);
+  const [moodleEvents, setMoodleEvents] = useState<CalendarEventItem[]>([]);
   const [motorsport, setMotorsport] = useState<MotorsportEvent[]>([]);
   const [displays, setDisplays] = useState<DisplayInfo[]>([]);
   const [selectedDisplayIndex, setSelectedDisplayIndex] = useState<number>(0);
@@ -628,6 +642,26 @@ export function TvOsProvider({ children }: { children: ReactNode }) {
       active = false;
     };
   }, [data.icsUrl, serverOnline]);
+
+  // Fetch optional Moodle .ics calendar events (devoirs, rendus, examens)
+  useEffect(() => {
+    if (!data.moodleIcsUrl.trim() || !serverOnline) {
+      setMoodleEvents([]);
+      return;
+    }
+    let active = true;
+    void fetch(`/api/calendar?icsUrl=${encodeURIComponent(data.moodleIcsUrl.trim())}`)
+      .then((r) => r.json())
+      .then((j) => {
+        if (active && j.ok && Array.isArray(j.events)) {
+          setMoodleEvents(j.events);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [data.moodleIcsUrl, serverOnline]);
 
   const refreshFinscope = useCallback(async (force = false) => {
     try {
@@ -920,6 +954,14 @@ export function TvOsProvider({ children }: { children: ReactNode }) {
     setData((prev) => ({ ...prev, icsUrl }));
   }, []);
 
+  const setMoodleIcsUrl = useCallback((moodleIcsUrl: string) => {
+    setData((prev) => ({ ...prev, moodleIcsUrl }));
+  }, []);
+
+  const setCalendarExamsOnly = useCallback((calendarExamsOnly: boolean) => {
+    setData((prev) => ({ ...prev, calendarExamsOnly }));
+  }, []);
+
   const updateCountdown = useCallback((id: string, patch: Partial<CountdownItem>) => {
     setData((prev) => ({
       ...prev,
@@ -1053,6 +1095,7 @@ export function TvOsProvider({ children }: { children: ReactNode }) {
       weather,
       telemetry,
       calendarEvents,
+      moodleEvents,
       motorsport,
       displays,
       selectedDisplayIndex,
@@ -1069,6 +1112,8 @@ export function TvOsProvider({ children }: { children: ReactNode }) {
       addDeadline,
       removeDeadline,
       setIcsUrl,
+      setMoodleIcsUrl,
+      setCalendarExamsOnly,
       updateCountdown,
       addNote,
       toggleNote,
@@ -1094,6 +1139,7 @@ export function TvOsProvider({ children }: { children: ReactNode }) {
       weather,
       telemetry,
       calendarEvents,
+      moodleEvents,
       motorsport,
       displays,
       selectedDisplayIndex,
@@ -1110,6 +1156,8 @@ export function TvOsProvider({ children }: { children: ReactNode }) {
       addDeadline,
       removeDeadline,
       setIcsUrl,
+      setMoodleIcsUrl,
+      setCalendarExamsOnly,
       updateCountdown,
       addNote,
       toggleNote,

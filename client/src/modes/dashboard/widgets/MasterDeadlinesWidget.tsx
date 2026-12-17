@@ -1,11 +1,21 @@
 import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { useTvOsState } from '../../../hooks/useTvOsState';
-import { daysRemaining, formatShortFrDate, getWidgetShape, type WidgetProps } from './widgetUtils';
+import {
+  daysRemaining,
+  formatShortFrDate,
+  getWidgetShape,
+  isExamOrDeadlineEvent,
+  type WidgetProps,
+} from './widgetUtils';
 
 export function MasterDeadlinesWidget({ colSpan, rowSpan, isEditing, onExpand }: WidgetProps) {
-  const { data, calendarEvents } = useTvOsState();
+  const { data, calendarEvents, moodleEvents } = useTvOsState();
   const shape = getWidgetShape(colSpan, rowSpan);
+
+  const filteredCalendar = data.calendarExamsOnly
+    ? calendarEvents.filter((e) => isExamOrDeadlineEvent(e.summary))
+    : calendarEvents;
 
   const combined = [
     ...data.deadlines.map((d) => ({
@@ -14,7 +24,13 @@ export function MasterDeadlinesWidget({ colSpan, rowSpan, isEditing, onExpand }:
       course: d.course,
       dateIso: d.dueDateIso,
     })),
-    ...calendarEvents.map((e, i) => ({
+    ...moodleEvents.map((e, i) => ({
+      id: `moodle-${i}`,
+      title: e.summary,
+      course: e.location || 'Moodle',
+      dateIso: e.dateIso,
+    })),
+    ...filteredCalendar.map((e, i) => ({
       id: `cal-${i}`,
       title: e.summary,
       course: e.location || 'Google Calendar',
@@ -74,11 +90,16 @@ export function MasterDeadlinesWidget({ colSpan, rowSpan, isEditing, onExpand }:
 }
 
 export function MasterDeadlinesDetailModal() {
-  const { data, calendarEvents, addDeadline, removeDeadline, setIcsUrl } = useTvOsState();
+  const { data, calendarEvents, moodleEvents, addDeadline, removeDeadline, setMoodleIcsUrl } =
+    useTvOsState();
   const [course, setCourse] = useState('SIAD');
   const [title, setTitle] = useState('');
   const [date, setDate] = useState('2026-12-22');
-  const [icsDraft, setIcsDraft] = useState(data.icsUrl);
+  const [moodleDraft, setMoodleDraft] = useState(data.moodleIcsUrl);
+
+  const filteredCalendar = data.calendarExamsOnly
+    ? calendarEvents.filter((e) => isExamOrDeadlineEvent(e.summary))
+    : calendarEvents;
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -135,22 +156,27 @@ export function MasterDeadlinesDetailModal() {
         </button>
       </form>
 
-      {/* Google Calendar .ics Link */}
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-        <input
-          type="url"
-          value={icsDraft}
-          onChange={(e) => setIcsDraft(e.target.value)}
-          placeholder="Lien privé Google Calendar (.ics) — optionnel"
-          className="min-w-[240px] flex-1 rounded-lg border border-white/15 bg-black/40 px-3 py-2 text-xs text-white"
-        />
-        <button
-          type="button"
-          onClick={() => setIcsUrl(icsDraft)}
-          className="cursor-pointer rounded-lg border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/20"
-        >
-          Synchroniser .ics
-        </button>
+      {/* Moodle .ics Link */}
+      <div className="space-y-2 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+        <p className="text-xs text-white/60">
+          Devoirs & rendus Moodle auto : dans Moodle → Calendrier → Exporter le calendrier → Tous les cours → Obtenir l’URL
+        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <input
+            type="url"
+            value={moodleDraft}
+            onChange={(e) => setMoodleDraft(e.target.value)}
+            placeholder="https://moodle.univ-lille.fr/calendar/export_execute.php?..."
+            className="min-w-[240px] flex-1 rounded-lg border border-white/15 bg-black/40 px-3 py-2 text-xs text-white"
+          />
+          <button
+            type="button"
+            onClick={() => setMoodleIcsUrl(moodleDraft.trim())}
+            className="cursor-pointer rounded-lg border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/20"
+          >
+            Synchroniser Moodle
+          </button>
+        </div>
       </div>
 
       {/* Full sorted list */}
@@ -187,7 +213,24 @@ export function MasterDeadlinesDetailModal() {
             );
           })}
 
-        {calendarEvents.map((ev, idx) => (
+        {moodleEvents.map((ev, idx) => (
+          <div
+            key={`moodle-${idx}`}
+            className="flex items-center justify-between gap-4 rounded-xl border border-amber-400/20 bg-amber-500/5 px-4 py-3"
+          >
+            <div>
+              <p className="font-semibold text-white">{ev.summary}</p>
+              <p className="text-xs text-amber-200/70">
+                Moodle · {formatShortFrDate(ev.dateIso)} {ev.location ? `· ${ev.location}` : ''}
+              </p>
+            </div>
+            <span className="rounded-full bg-amber-500/20 px-3 py-1 font-tech-mono text-xs font-bold text-amber-200">
+              J-{daysRemaining(ev.dateIso)}
+            </span>
+          </div>
+        ))}
+
+        {filteredCalendar.map((ev, idx) => (
           <div
             key={`ics-${idx}`}
             className="flex items-center justify-between gap-4 rounded-xl border border-sky-400/20 bg-sky-500/5 px-4 py-3"

@@ -44,3 +44,14 @@ export function daysRemaining(iso: string): number {
   ).getTime();
   return Math.round((targetMidnight - todayMidnight) / 86400000);
 }
+
+const EXAM_DEADLINE_REGEX =
+  /\b(partiel|partiels|exam|examen|examens|ds|cc|ct|controle|eval|evaluation|devoir|devoirs|dm|rendu|rendus|remise|depot|projet|soutenance|oral|qcm|test|rattrapage|deadline|stage|entretien|tp\s*note)\b/i;
+
+export function isExamOrDeadlineEvent(summary: string): boolean {
+  const normalized = summary
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+  return EXAM_DEADLINE_REGEX.test(normalized);
+}

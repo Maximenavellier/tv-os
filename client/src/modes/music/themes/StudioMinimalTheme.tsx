@@ -182,18 +182,20 @@ export function StudioMinimalTheme() {
         </div>
 
         {/* Calm Minimal Transport */}
-        <div className="mt-5 flex w-full max-w-xl items-center justify-between">
-          <button
-            type="button"
-            onClick={toggleShuffle}
-            className="cursor-pointer p-2 opacity-60 transition hover:opacity-100"
-            style={shuffle ? { color: palette.primary, opacity: 1 } : undefined}
-            title="Aléatoire"
-          >
-            <Shuffle className="h-4 w-4" />
-          </button>
+        <div className="mt-5 grid w-full max-w-xl grid-cols-[1fr_auto_1fr] items-center">
+          <div className="flex items-center justify-start">
+            <button
+              type="button"
+              onClick={toggleShuffle}
+              className="cursor-pointer p-2 opacity-60 transition hover:opacity-100"
+              style={shuffle ? { color: palette.primary, opacity: 1 } : undefined}
+              title="Aléatoire"
+            >
+              <Shuffle className="h-4 w-4" />
+            </button>
+          </div>
 
-          <div className="flex items-center gap-6">
+          <div className="flex items-center justify-center gap-6">
             <button
               type="button"
               onClick={() => void prevTrack()}
@@ -226,7 +228,7 @@ export function StudioMinimalTheme() {
             </button>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex items-center justify-end gap-1">
             <button
               type="button"
               onClick={cycleRepeat}

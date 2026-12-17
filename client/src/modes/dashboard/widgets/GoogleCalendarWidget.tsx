@@ -1,7 +1,13 @@
 import { useState } from 'react';
 import { CalendarDays, Check } from 'lucide-react';
 import { useTvOsState } from '../../../hooks/useTvOsState';
-import { daysRemaining, formatShortFrDate, getWidgetShape, type WidgetProps } from './widgetUtils';
+import {
+  daysRemaining,
+  formatShortFrDate,
+  getWidgetShape,
+  isExamOrDeadlineEvent,
+  type WidgetProps,
+} from './widgetUtils';
 
 function formatEventTime(dateIso: string, allDay?: boolean): string {
   if (allDay) return 'Journée';
@@ -15,6 +21,9 @@ export function GoogleCalendarWidget({ colSpan, rowSpan, isEditing, onExpand }: 
   const shape = getWidgetShape(colSpan, rowSpan);
   const maxItems = shape === 'large' ? 5 : shape === 'tall' ? 4 : 2;
   const hasUrl = Boolean(data.icsUrl.trim());
+  const visibleEvents = data.calendarExamsOnly
+    ? calendarEvents.filter((ev) => isExamOrDeadlineEvent(ev.summary))
+    : calendarEvents;
 
   return (
     <div
@@ -24,9 +33,11 @@ export function GoogleCalendarWidget({ colSpan, rowSpan, isEditing, onExpand }: 
       className={`flex h-full flex-col gap-2.5 p-4 ${!isEditing ? 'cursor-pointer' : ''}`}
     >
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-medium tracking-wide text-white/45">Google Agenda</span>
+        <span className="text-[11px] font-medium tracking-wide text-white/45">
+          {data.calendarExamsOnly ? 'Partiels & Rendus' : 'Google Agenda'}
+        </span>
         <span className="text-[11px] text-white/35 tabular-nums">
-          {hasUrl ? `${calendarEvents.length} événements` : 'Non relié'}
+          {hasUrl ? `${visibleEvents.length} événements` : 'Non relié'}
         </span>
       </div>
 
@@ -37,16 +48,18 @@ export function GoogleCalendarWidget({ colSpan, rowSpan, isEditing, onExpand }: 
             <span>Connecter Google Agenda</span>
           </div>
           <p className="text-xs leading-relaxed text-white/45">
-            Clique ici pour coller ton lien secret `.ics` Google Calendar et afficher tes cours, sorties auto et rendez-vous en direct.
+            Clique ici pour coller ton lien secret `.ics` Google Calendar et garder tes partiels et rendus.
           </p>
         </div>
-      ) : calendarEvents.length === 0 ? (
+      ) : visibleEvents.length === 0 ? (
         <div className="flex min-h-0 flex-1 items-center justify-center rounded-xl border border-white/[0.06] bg-white/[0.02] p-4 text-xs text-white/45">
-          Aucun événement à venir sur ton agenda.
+          {data.calendarExamsOnly && calendarEvents.length > 0
+            ? 'Aucun partiel ou devoir détecté (cours masqués).'
+            : 'Aucun événement à venir sur ton agenda.'}
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
-          {calendarEvents.slice(0, maxItems).map((ev, i) => {
+          {visibleEvents.slice(0, maxItems).map((ev, i) => {
             const left = daysRemaining(ev.dateIso);
             const dot = left === 0 ? 'bg-emerald-400' : left === 1 ? 'bg-amber-400' : 'bg-white/25';
             return (
@@ -79,9 +92,13 @@ export function GoogleCalendarWidget({ colSpan, rowSpan, isEditing, onExpand }: 
 }
 
 export function GoogleCalendarDetailModal() {
-  const { data, calendarEvents, setIcsUrl } = useTvOsState();
+  const { data, calendarEvents, setIcsUrl, setCalendarExamsOnly } = useTvOsState();
   const [draft, setDraft] = useState(data.icsUrl);
   const [saved, setSaved] = useState(false);
+
+  const displayedEvents = data.calendarExamsOnly
+    ? calendarEvents.filter((ev) => isExamOrDeadlineEvent(ev.summary))
+    : calendarEvents;
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -93,10 +110,34 @@ export function GoogleCalendarDetailModal() {
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
-        <h4 className="text-sm font-medium text-white">Synchroniser ton Google Agenda (.ics)</h4>
-        <p className="mt-1 text-xs leading-relaxed text-white/55">
-          Dans Google Calendar (PC) : Paramètres du calendrier → Intégrer l’agenda → copie « Adresse secrète au format iCal » et colle-la ici.
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h4 className="text-sm font-medium text-white">Synchroniser ton Google Agenda (.ics)</h4>
+            <p className="mt-1 text-xs leading-relaxed text-white/55">
+              Dans Google Calendar (PC) : Paramètres du calendrier → Intégrer l’agenda → copie « Adresse secrète au format iCal ».
+            </p>
+          </div>
+          <div className="flex rounded-full border border-white/12 bg-black/40 p-1 text-xs">
+            <button
+              type="button"
+              onClick={() => setCalendarExamsOnly(true)}
+              className={`cursor-pointer rounded-full px-3 py-1 font-medium transition ${
+                data.calendarExamsOnly ? 'bg-white text-black' : 'text-white/60 hover:text-white'
+              }`}
+            >
+              Partiels & Devoirs
+            </button>
+            <button
+              type="button"
+              onClick={() => setCalendarExamsOnly(false)}
+              className={`cursor-pointer rounded-full px-3 py-1 font-medium transition ${
+                !data.calendarExamsOnly ? 'bg-white text-black' : 'text-white/60 hover:text-white'
+              }`}
+            >
+              Tous les cours
+            </button>
+          </div>
+        </div>
 
         <form onSubmit={handleSave} className="mt-4 flex flex-wrap gap-3">
           <input
@@ -117,12 +158,16 @@ export function GoogleCalendarDetailModal() {
       </div>
 
       <div className="space-y-2">
-        {calendarEvents.length === 0 ? (
+        {displayedEvents.length === 0 ? (
           <p className="text-sm text-white/50">
-            {data.icsUrl ? 'Aucun événement trouvé prochainement.' : 'En attente de ton URL .ics Google Calendar.'}
+            {data.icsUrl
+              ? data.calendarExamsOnly && calendarEvents.length > 0
+                ? 'Aucun partiel/devoir filtré — passe sur « Tous les cours » pour voir ton emploi du temps complet.'
+                : 'Aucun événement trouvé prochainement.'
+              : 'En attente de ton URL .ics Google Calendar.'}
           </p>
         ) : (
-          calendarEvents.map((ev, idx) => {
+          displayedEvents.map((ev, idx) => {
             const left = daysRemaining(ev.dateIso);
             return (
               <div
